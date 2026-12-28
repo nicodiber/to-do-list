@@ -43,6 +43,7 @@ import { renderVistaEstadisticas } from '../../views/estadisticas.view.js';
 import { renderVistaMejoras } from '../../views/mejoras.view.js';
 import { renderVistaMemento } from '../../views/memento.view.js';
 import { renderVistaAsistente } from '../../views/asistente.view.js';
+import { puente } from './puente-app.js';
 import { configurarAtajos, teclaDeVista, tituloConTecla } from './atajos.js';
 import { iniciarPaletaBusqueda } from './paleta-busqueda.js';
 import { crearRevisorDeAvisos, abrirAvisosSync } from './avisos-sync.js';
@@ -58,7 +59,7 @@ import { obtenerCoordenadasClima, obtenerPronosticoDiario } from './clima.js';
 import { conReorganizacion, iniciarReorganizacion, pasoAgendaHecho, estadoAgenda, suscribirAgenda } from './estado-agenda.js';
 
 // Mantener sincronizada con la última entrada de CHANGELOG.md (ver AGENTS.md).
-const VERSION = 'v0.111.0';
+const VERSION = 'v0.112.0';
 
 const CONTENEDOR = document.getElementById('vista');
 const NAV = document.getElementById('nav-vistas');
@@ -439,6 +440,8 @@ suscribirAgenda(() => actualizarCabeceraSync()); // v0.108.0 (H15-B)
 suscribirSync((s) => {
   if (claveDeRender(s) !== claveUltimoRender) render();
   else actualizarCabeceraSync();
+  // Planilla puente con Claude: si está activa, se pone al día sola después de sincronizar (como mucho cada 4 minutos).
+  if (s.estado === 'sincronizado') puente.actualizarSiCorresponde();
   // Al reconectar con Google (token nuevo) se puede leer Calendar: reintenta el agendado inicial si quedó pendiente.
   reprogramarSiCorresponde().catch(() => {});
 });

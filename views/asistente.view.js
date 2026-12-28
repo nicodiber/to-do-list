@@ -16,6 +16,7 @@ import {
 } from '../assets/js/asistente.js';
 import { avisar, confirmar } from '../assets/js/avisos.js';
 import { PREFIJO_APP } from '../assets/js/entorno.js';
+import { puente } from '../assets/js/puente-app.js';
 
 const CLAVE_VOZ = `${PREFIJO_APP}:asistente-voz`;
 
@@ -122,6 +123,7 @@ function textoValor(def, valor) {
     const c = (estado.categorias || []).find((x) => x.categoria_id === valor);
     return c ? caminoCategoria(c, estado.categorias) : '—';
   }
+  if (def.tipo === 'meta') return (estado.metas || []).find((m) => m.meta_id === valor)?.meta_nombre || '—';
   if (def.tipo === 'numero') return valor ? String(valor) : '—';
   if (def.tipo === 'fecha') return valor ? formatearFechaOFechaHora(valor) : '—';
   return String(valor || '').trim() || '—';
@@ -136,6 +138,10 @@ function htmlEditor(def, valor, id) {
   if (def.tipo === 'categoria') {
     const opciones = arbolCategorias(estado.categorias || []).map(({ categoria, profundidad }) => `<option value="${categoria.categoria_id}" ${categoria.categoria_id === valor ? 'selected' : ''}>${'— '.repeat(profundidad)}${escaparHtml(categoria.categoria_nombre)}</option>`);
     return `<select ${comun}><option value="">(sin categoría)</option>${opciones.join('')}</select>`;
+  }
+  if (def.tipo === 'meta') {
+    const opciones = (estado.metas || []).map((m) => `<option value="${m.meta_id}" ${m.meta_id === valor ? 'selected' : ''}>${escaparHtml(m.meta_nombre)}</option>`);
+    return `<select ${comun}><option value="">(sin meta)</option>${opciones.join('')}</select>`;
   }
   const { fecha, hora } = partesFecha(valor);
   return `<span class="par-fecha-hora"><input type="date" ${comun} data-parte="fecha" value="${fecha}" /><input type="time" ${comun} data-parte="hora" value="${hora}" title="Hora (opcional)" /></span>`;
@@ -193,6 +199,7 @@ export function renderVistaAsistente(contenedor) {
       <label class="interruptor-simple" title="Leer en voz alta las respuestas del asistente"><input type="checkbox" id="asistente-voz" ${leerVoz() ? 'checked' : ''} /> 🔊 Leer en voz alta</label>
     </div>
     ${!hayClave || conv.mostrarConfig ? `<section class="seccion-config">${htmlConfigAsistente()}</section>` : ''}
+    ${htmlPuente()}
     <div class="chat-asistente" id="chat-asistente" aria-live="polite">
       ${mensajes || `<p class="ayuda">Probá con:</p><div class="ejemplos-asistente">${EJEMPLOS.map((e) => `<button type="button" data-ejemplo="${escaparHtml(e)}">${escaparHtml(e)}</button>`).join('')}</div>`}
       ${conv.pensando && !pendiente ? '<div class="burbuja-chat sistema">⏳ Pensando…</div>' : ''}
@@ -203,6 +210,7 @@ export function renderVistaAsistente(contenedor) {
       <button type="submit" class="boton-primario" id="asistente-enviar" ${hayClave && !conv.pensando ? '' : 'disabled'}>Enviar ➤</button>
     </form>`;
 
+  conectarPuente(contenedor.querySelector('#puente-claude'));
   const chat = contenedor.querySelector('#chat-asistente');
   chat.scrollTop = chat.scrollHeight;
   conectarConfigAsistente(contenedor, () => {
@@ -263,10 +271,64 @@ export function renderVistaAsistente(contenedor) {
   });
 }
 
-function alEditarPropuesta(evento) {
+// ---------- Planilla puente: propuestas que Claude dejó desde otro chat (mismas tarjetas que las del asistente)
+
+function htmlPuente() {
+  const p = puente.obtener();
+  const pendientes = p.tarjetas.filter((t) => t.estado === 'pendiente').length;
+  const error = p.error ? `<p class="propuesta-aviso">⚠️ ${escaparHtml(p.error.mensaje)}</p>` : '';
+  if (!p.activo) {
+    return `<section class="seccion-config" id="puente-claude">
+      <h3>🔗 Planilla para Claude</h3>
+      <p class="ayuda">STDL crea en tu Google Drive una planilla con el resumen de tus tareas abiertas. Desde cualquier chat, Claude la lee y deja propuestas; acá las aprobás o rechazás una por una.</p>
+      ${error}
+      <div class="acciones-config"><button type="button" class="boton-primario" data-puente="activar" ${p.ocupado ? 'disabled' : ''}>${p.ocupado ? '⏳ Creando…' : 'Crear planilla'}</button></div>
+    </section>`;
+  }
+  const estadoTexto = p.ocupado ? '⏳ Actualizando…' : p.actualizadoEn ? `Actualizada ${formatearFechaOFechaHora(p.actualizadoEn.toISOString())}` : 'Todavía sin actualizar';
+  return `<section class="seccion-config" id="puente-claude">
+      <h3>🔗 Propuestas de Claude (${pendientes})</h3>
+      <div class="acciones-config">
+        <button type="button" data-puente="actualizar" ${p.ocupado ? 'disabled' : ''}>🔄 Actualizar</button>
+        ${p.enlace ? `<a href="${p.enlace}" target="_blank" rel="noopener">Abrir la planilla</a>` : ''}
+        <button type="button" data-puente="desactivar" title="Deja de usarla en este navegador; la planilla no se borra">Desconectar</button>
+        <span class="ayuda">${estadoTexto}</span>
+      </div>
+      ${error}
+      ${p.conError > 0 ? `<p class="propuesta-aviso">${p.conError} propuesta(s) no se pudieron leer: el motivo quedó en la columna «resultado» de la planilla.</p>` : ''}
+      <div class="chat-asistente">${p.tarjetas.map(htmlPropuesta).join('') || '<p class="ayuda">No hay propuestas por revisar.</p>'}</div>
+    </section>`;
+}
+
+function conectarPuente(seccion) {
+  const tarjeta = (id) => puente.obtener().tarjetas.find((t) => t.id === id);
+  const alEditar = (evento) => alEditarPropuesta(evento, tarjeta);
+  seccion.addEventListener('input', alEditar);
+  seccion.addEventListener('change', alEditar);
+  seccion.addEventListener('click', (evento) => {
+    const accion = evento.target.closest('[data-puente]')?.dataset.puente;
+    if (accion) puente[accion]();
+    const boton = evento.target.closest('[data-decidir]');
+    if (!boton) return;
+    boton.closest('.acciones-propuesta').querySelectorAll('button').forEach((b) => (b.disabled = true));
+    puente.decidir(boton.dataset.propuesta, boton.dataset.decidir);
+  });
+}
+
+// Redibuja solo su sección (no el chat), y espera si el usuario está ajustando una propuesta.
+puente.suscribir(() => {
+  const seccion = document.getElementById('puente-claude');
+  if (!seccion || seccion.querySelector('input:focus, textarea:focus, select:focus')) return;
+  seccion.outerHTML = htmlPuente();
+  conectarPuente(document.getElementById('puente-claude'));
+});
+
+const propuestaDelChat = (id) => conv.visibles.find((m) => m.rol === 'propuesta' && m.propuesta.id === id)?.propuesta;
+
+function alEditarPropuesta(evento, buscar = propuestaDelChat) {
   const campo = evento.target.closest('[data-propuesta][data-clave]');
   if (!campo) return;
-  const propuesta = conv.visibles.find((m) => m.rol === 'propuesta' && m.propuesta.id === campo.dataset.propuesta)?.propuesta;
+  const propuesta = buscar(campo.dataset.propuesta);
   const celda = propuesta && propuesta.campos.find((c) => c.def.clave === campo.dataset.clave);
   if (!celda) return;
   const def = celda.def;

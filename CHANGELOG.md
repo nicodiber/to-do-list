@@ -2,6 +2,13 @@
 
 Formato de versión: `vMayor.Menor.Parche` (semver).
 
+## [v0.112.0] - sin publicar (rama `puente-claude`)
+
+### Agregado
+
+- **Planilla para Claude** (PC69-A): en Asistente, «Crear planilla» arma en tu Google Drive una planilla con el resumen de las tareas abiertas, en el orden de prioridad de STDL. Desde cualquier chat, Claude la lee y deja propuestas (crear, editar, posponer, completar, eliminar, vincular a una meta); STDL las muestra con las tarjetas del asistente y **solo se aplican al aprobarlas, una por una**. No pide permisos nuevos, pero hay que habilitar la API de Google Sheets en el proyecto de Google Cloud. La copia de pruebas usa otra planilla. Nuevos `puente-logica.js` (pura, reutilizable en un MCP local), `puente-sheets.js`, `puente.js` y `puente-app.js`, con pruebas en `pruebas/puente.test.js`.
+- Las propuestas pueden traer **🎯 Meta**. En el chat del asistente no cambia nada.
+
 ## [v0.111.0] - 2026-11-15
 
 ### Agregado
