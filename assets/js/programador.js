@@ -203,7 +203,10 @@ export async function programarTareasSinFecha(estado, { reordenar = true } = {})
 export async function reordenarSugeridasPorPrioridad(estado) {
   const todas = estado.tareas || [];
   const ahora = Date.now();
-  const movibles = todas.filter((t) => t.tarea_estado !== 'completada' && !t.tarea_dia_obligatorio && !fechaFijaVigente(t) && tieneHora(t.tarea_fecha_sugerida) && new Date(t.tarea_fecha_sugerida).getTime() > ahora);
+  // Una con «día obligatorio» no se mueve si ya está en su día; si quedó en otro porque el suyo estaba lleno, sí: así las
+  // de menos prioridad le hacen lugar.
+  const enSuDia = (t) => t.tarea_dia_obligatorio && (!t.tarea_fecha_limite || diaLocal(t.tarea_fecha_sugerida) === diaLocal(t.tarea_fecha_limite));
+  const movibles = todas.filter((t) => t.tarea_estado !== 'completada' && !enSuDia(t) && !fechaFijaVigente(t) && tieneHora(t.tarea_fecha_sugerida) && new Date(t.tarea_fecha_sugerida).getTime() > ahora);
   if (movibles.length < 2) return [];
 
   // Dos tareas de una misma cadena no cuentan: la previa va antes aunque tenga menos prioridad (v0.99.0).
@@ -547,7 +550,12 @@ export async function programarParaHoy(tarea, estado) {
 export async function reasignarUrgentesAHoy(estado) {
   const hoy = hoyISO();
   const candidatas = (estado.tareas || []).filter(
-    (t) => t.tarea_estado === 'pendiente' && t.tarea_urgente && !fechaFijaVigente(t) && (!t.tarea_fecha_sugerida || diaLocal(t.tarea_fecha_sugerida) !== hoy)
+    (t) =>
+      t.tarea_estado === 'pendiente' &&
+      t.tarea_urgente &&
+      !fechaFijaVigente(t) &&
+      !(t.tarea_mantenimiento && t.tarea_mantenimiento_objetivo > hoy) && // una repetición urgente recién urge el día que le toca
+      (!t.tarea_fecha_sugerida || diaLocal(t.tarea_fecha_sugerida) !== hoy)
   );
   for (const tarea of candidatas) {
     await programarParaHoy(tarea, estado);

@@ -14,7 +14,11 @@ export function calcularProximaFechaMantenimiento(desdeISODatetime, intervalo) {
   const fecha = new Date(desdeISODatetime);
   const cantidad = intervalo.cantidad || 1;
   if (intervalo.unidad === 'meses') {
+    // Si el mes de destino es más corto, el último día (31/1 + 1 mes = 28/2; `setMonth` solo daba 3/3).
+    const dia = fecha.getDate();
+    fecha.setDate(1);
     fecha.setMonth(fecha.getMonth() + cantidad);
+    fecha.setDate(Math.min(dia, diasDelMes(fecha.getFullYear(), fecha.getMonth())));
   } else if (intervalo.unidad === 'semanas') {
     fecha.setDate(fecha.getDate() + cantidad * 7);
   } else {
@@ -76,8 +80,11 @@ export function proximoDiaHabil(fechaISO, diasHabiles) {
  * lo es (así «cada 1 día» con martes y jueves significa «cada día hábil»).
  */
 export function calcularProximaRepeticion(desdeISODatetime, tarea) {
+  // En día fijo, cumplirla antes de su día cuenta como esa vez: la próxima va después del día que le tocaba, no ese mismo.
+  const objetivo = tarea.tarea_mantenimiento_objetivo;
+  const desdeDiaFijo = objetivo && objetivo > fechaLocalISO(new Date(desdeISODatetime)) ? `${objetivo}T12:00:00` : desdeISODatetime;
   const crudo = tarea.tarea_mantenimiento_dia_fijo
-    ? proximoDiaFijo(desdeISODatetime, tarea.tarea_mantenimiento_dia_fijo)
+    ? proximoDiaFijo(desdeDiaFijo, tarea.tarea_mantenimiento_dia_fijo)
     : calcularProximaFechaMantenimiento(desdeISODatetime, tarea.tarea_mantenimiento_intervalo || { cantidad: 1, unidad: 'dias' });
   return proximoDiaHabil(crudo, tarea.tarea_dias_habiles);
 }
@@ -159,6 +166,15 @@ export function fechaFinDeRepeticion(tarea, listaTareas) {
 }
 
 /**
+ * Id de la próxima repetición, derivado del de la tarea que se cumple (`x` → `x-r1` → `x-r2`…). Al ser siempre el mismo,
+ * si la misma tarea se cumple en dos dispositivos antes de sincronizar, la mezcla ve una sola copia y no dos.
+ */
+export function idProximaRepeticion(tareaId) {
+  const partes = /^(.*)-r(\d+)$/.exec(tareaId);
+  return partes ? `${partes[1]}-r${Number(partes[2]) + 1}` : `${tareaId}-r1`;
+}
+
+/**
  * Marca una tarea como completada (`tarea_fecha_fin` = ahora). Si es una
  * tarea de mantenimiento, además clona una nueva instancia pendiente con la
  * fecha límite recalculada desde la fecha real de finalización, dejando la
@@ -177,6 +193,16 @@ export function completarTarea(tarea, listaTareas, { notaMejora = '' } = {}) {
   const proximoDia = calcularProximaRepeticion(ahora, tarea);
   const finRepeticion = fechaFinDeRepeticion(tarea, listaTareas);
   if (finRepeticion && proximoDia > finRepeticion) return null;
+
+  // Quedó una copia de una vez anterior (se reabrió la tarea y la copia se conservó): se usa esa, con el día nuevo.
+  const idCopia = idProximaRepeticion(tarea.tarea_id);
+  const existente = listaTareas.find((t) => t.tarea_id === idCopia);
+  if (existente && existente.tarea_estado !== 'completada') {
+    existente.tarea_mantenimiento_objetivo = proximoDia;
+    if (existente.tarea_dia_obligatorio) existente.tarea_fecha_limite = proximoDia;
+    if (!fechaFijaVigente(existente)) existente.tarea_fecha_sugerida = proximoDia;
+    return existente;
+  }
 
   const descripcion = notaMejora
     ? `${tarea.tarea_descripcion ? tarea.tarea_descripcion + '\n\n' : ''}Mejora sugerida la vez anterior: ${notaMejora}`
@@ -204,12 +230,16 @@ export function completarTarea(tarea, listaTareas, { notaMejora = '' } = {}) {
     tarea_dias_habiles: [...(tarea.tarea_dias_habiles || [])],
     tarea_requiere_clima_bueno: tarea.tarea_requiere_clima_bueno,
     meta_id: tarea.meta_id,
+    persona_id: tarea.persona_id || null,
+    tarea_delegada_a: tarea.tarea_delegada_a || null,
+    tarea_horario_preferido: tarea.tarea_horario_preferido || '',
     tarea_checklist: (tarea.tarea_checklist || []).map((item) => ({ texto: item.texto, hecho: false })),
     tarea_desencadenante: tarea.tarea_desencadenante || null,
     tarea_repetir_hasta: tarea.tarea_repetir_hasta || '',
     tarea_repetir_hasta_tarea: tarea.tarea_repetir_hasta_tarea || null,
     tarea_origen: tarea.tarea_origen || null,
   });
+  if (!existente) nueva.tarea_id = idCopia;
   listaTareas.push(nueva);
   return nueva;
 }
@@ -276,13 +306,18 @@ function enlazarCopia(original, copia, listaTareas) {
  * el cumplimiento (base del mapa de hábitos) y, si hay nota, crea la Mejora.
  * Reemplaza el par `completarTarea` + `desbloquearDependientes` que repetían
  * las vistas. `estado` es el objeto con las colecciones de la app. Devuelve la
- * copia creada, o `null`.
+ * copia creada, o `null`. Si la tarea ya estaba cumplida (doble clic, o se cumplió en
+ * otro dispositivo mientras la ventana de confirmación estaba abierta) no hace nada.
  */
-export function cumplirTarea(tarea, estado, { notaMejora = '' } = {}) {
+export function cumplirTarea(tareaPedida, estado, { notaMejora = '' } = {}) {
+  // Una sincronización reemplaza los objetos de `estado.tareas`: se cumple la versión vigente, no la que tenía la vista.
+  const tarea = estado.tareas.find((t) => t.tarea_id === tareaPedida.tarea_id) || tareaPedida;
+  if (tarea.tarea_estado === 'completada') return null;
   sonar('completar'); // el sonido de satisfacción (v0.104.0)
   const copia = completarTarea(tarea, estado.tareas, { notaMejora });
   if (!estado.cumplimientos) estado.cumplimientos = [];
-  estado.cumplimientos.push(crearCumplimiento({ tarea, fecha: tarea.tarea_fecha_fin }));
+  // Id fijo por tarea: cumplida en dos dispositivos, queda un solo registro en el historial.
+  estado.cumplimientos.push({ ...crearCumplimiento({ tarea, fecha: tarea.tarea_fecha_fin }), cumplimiento_id: `${tarea.tarea_id}-c` });
   if (notaMejora) {
     if (!estado.mejoras) estado.mejoras = [];
     estado.mejoras.push(crearMejora({ mejora_tarea_nombre: tarea.tarea_nombre, mejora_texto: notaMejora }));
@@ -315,13 +350,28 @@ export function renombrarHistorial(estado, nombreViejo, nombreNuevo) {
   return cambiados;
 }
 
-const MS_COPIA_SIN_TOCAR = 10 * 1000;
+/** Lo que la copia hereda tal cual de la tarea cumplida: si algo de esto difiere, el usuario la editó. */
+const CAMPOS_HEREDADOS = [
+  'categoria_id', 'tarea_duracion_min', 'tarea_mantenimiento_intervalo', 'tarea_mantenimiento_dia_fijo', 'tarea_dia_obligatorio',
+  'tarea_costo_estimado', 'tarea_disfrute', 'tarea_urgente', 'ubicacion_id', 'tarea_dias_habiles', 'tarea_requiere_clima_bueno',
+  'meta_id', 'persona_id', 'tarea_delegada_a', 'tarea_horario_preferido', 'tarea_desencadenante', 'tarea_repetir_hasta', 'tarea_repetir_hasta_tarea',
+];
 
-/** ¿La copia se creó y no se volvió a modificar (su sello es de la misma guardada que la creó)? */
-function copiaSinTocar(copia, estado) {
-  if (!copia.tarea_modificado_en || !copia.tarea_creada_en) return false;
-  const editadaDespues = Date.parse(copia.tarea_modificado_en) - Date.parse(copia.tarea_creada_en) > MS_COPIA_SIN_TOCAR;
-  return !editadaDespues && !estado.tareas.some((t) => t.tarea_dependiente === copia.tarea_id);
+/**
+ * ¿El usuario no tocó la copia? Se mira **qué** cambió y no cuándo: el agendado le asigna y le corre la hora solo, y antes
+ * eso contaba como una edición (a los 10 segundos), así que al reabrir la tarea quedaban las dos.
+ */
+function copiaSinTocar(copia, original, estado) {
+  if (copia.tarea_fecha_fija || copia.tarea_cronometro_inicio || copia.tarea_tiempo_acumulado_min || copia.tarea_seguimiento_fecha) return false;
+  if ((copia.tarea_fecha_limite || '') !== (copia.tarea_dia_obligatorio ? copia.tarea_mantenimiento_objetivo : '')) return false;
+  const vacio = (valor) => JSON.stringify(valor === undefined || valor === '' ? null : valor);
+  if (CAMPOS_HEREDADOS.some((campo) => vacio(copia[campo]) !== vacio(original[campo]))) return false;
+  const textos = (tarea) => JSON.stringify((tarea.tarea_checklist || []).map((item) => item.texto));
+  if (textos(copia) !== textos(original) || (copia.tarea_checklist || []).some((item) => item.hecho)) return false;
+  const descripcion = original.tarea_descripcion || '';
+  const agregado = (copia.tarea_descripcion || '').slice(descripcion.length);
+  if (!(copia.tarea_descripcion || '').startsWith(descripcion) || (agregado && !agregado.trim().startsWith('Mejora sugerida la vez anterior:'))) return false;
+  return !estado.tareas.some((t) => t.tarea_dependiente === copia.tarea_id);
 }
 
 /**
@@ -329,7 +379,7 @@ function copiaSinTocar(copia, estado) {
  * previa no está completa), se deshace su cumplimiento y su marca de exportada
  * a Calendar, y las tareas que dependían de ella se recalculan. Si era de
  * mantenimiento y ya había generado su copia, la borra solo si sigue sin tocar
- * (sin completar, sin nadie que dependa de ella y sin ediciones); si se tocó
+ * (sin completar, sin nadie que dependa de ella y sin ediciones del usuario); si se tocó
  * la conserva. La Mejora, si hubo, se conserva. Devuelve
  * `{ copiaEliminada, copiaConservada }` para que la vista pueda avisar.
  */
@@ -357,7 +407,7 @@ export function reabrirTarea(tarea, estado) {
     .sort((a, b) => (a.tarea_creada_en || '').localeCompare(b.tarea_creada_en || ''))[0];
   if (!copia) return resultado;
 
-  if (copiaSinTocar(copia, estado)) {
+  if (copiaSinTocar(copia, tarea, estado)) {
     eliminarTarea(copia, estado);
     resultado.copiaEliminada = copia;
   } else {
@@ -432,7 +482,10 @@ function desplazarDependientes(idTarea, deltaMs, listaTareas, visitados, inconsi
       if (fechaFijaVigente(dependiente)) return;
 
       if (dependiente.tarea_fecha_sugerida) {
-        dependiente.tarea_fecha_sugerida = desplazarFecha(dependiente.tarea_fecha_sugerida, deltaMs);
+        const desplazada = desplazarFecha(dependiente.tarea_fecha_sugerida, deltaMs);
+        // Una repetición no se adelanta antes del día que le toca, tampoco cuando la arrastra su previa.
+        const objetivo = dependiente.tarea_mantenimiento ? dependiente.tarea_mantenimiento_objetivo : '';
+        if (deltaMs > 0 || !objetivo || diaLocal(desplazada) >= objetivo) dependiente.tarea_fecha_sugerida = desplazada;
         if (limitarFechaSugeridaALimite(dependiente.tarea_fecha_sugerida, dependiente.tarea_fecha_limite) === '') {
           inconsistentes.push(dependiente);
         }

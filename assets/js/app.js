@@ -46,7 +46,8 @@ import { renderVistaAsistente } from '../../views/asistente.view.js';
 import { configurarAtajos, teclaDeVista, tituloConTecla } from './atajos.js';
 import { iniciarPaletaBusqueda } from './paleta-busqueda.js';
 import { crearRevisorDeAvisos, abrirAvisosSync } from './avisos-sync.js';
-import { filtrarSinHuecoVigente } from './aviso-sin-hueco.js';
+import { filtrarSinHuecoVigente, textoSinHueco } from './aviso-sin-hueco.js';
+import { obtenerPreferencias } from './preferencias.js';
 import { copiaVencida, exportarJSON } from './almacenamiento.js';
 import { activarSonidoDeClic } from './sonidos.js';
 import { deshacer, rehacer, puedeDeshacer, puedeRehacer } from './deshacer.js';
@@ -58,7 +59,7 @@ import { obtenerCoordenadasClima, obtenerPronosticoDiario } from './clima.js';
 import { conReorganizacion, iniciarReorganizacion, pasoAgendaHecho, estadoAgenda, suscribirAgenda } from './estado-agenda.js';
 
 // Mantener sincronizada con la última entrada de CHANGELOG.md (ver AGENTS.md).
-const VERSION = 'v0.111.0';
+const VERSION = 'v0.111.1';
 
 const CONTENEDOR = document.getElementById('vista');
 const NAV = document.getElementById('nav-vistas');
@@ -541,7 +542,7 @@ async function pasosReprogramacionInicial(terminarReorganizacion) {
   if (reubicadas.length > 0) partes.push(`se reubicó la de ${nombrarLista(reubicadas)} (chocaba con Calendar)`);
   let mensaje = partes.length > 0 ? `Al iniciar: ${partes.join('; ')}.` : '';
   if (sinHueco.length > 0) {
-    mensaje += `${mensaje ? '\n\n' : ''}⚠️ No hay hueco libre antes de su fecha límite para: ${nombrarLista(sinHueco)}. Revisalas a mano.`;
+    mensaje += `${mensaje ? '\n\n' : ''}⚠️ ${textoSinHueco(sinHueco, obtenerPreferencias(), estado.categorias)}`;
   }
   // Las "inconsistentes" (sugerida después del límite tras un corrimiento en cascada) ya no se avisan acá
   // (v0.89.0): quedan siempre visibles en la sección "⚠️ Sin hueco antes del límite" de Resumen, en vez de un

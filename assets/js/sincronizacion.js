@@ -148,6 +148,20 @@ function camposDistintos(descartada, conservada, cfg) {
   return distintos;
 }
 
+// Lo que el agendado le cambia solo a una tarea, sin que el usuario haga nada.
+const CAMPOS_AUTOMATICOS_TAREA = ['tarea_fecha_sugerida', 'tarea_fecha_inicio_habilitada', 'tarea_mantenimiento_objetivo', 'tarea_fecha_fija', 'tarea_estado'];
+
+/**
+ * ¿Lo único que cambió desde `base` es lo que mueve el agendado? Entonces no puede ganarle a una acción del usuario hecha
+ * en otro dispositivo: antes, un celular con datos viejos que solo había corrido la hora hacía reaparecer como pendiente
+ * una tarea ya cumplida en la PC (y, si se repetía, quedaba duplicada con su copia).
+ */
+function soloCambioAutomatico(entidad, base, cfg) {
+  if (cfg.clave !== 'tareas' || !base || entidad.tarea_fecha_fija) return false;
+  if ((entidad.tarea_estado === 'completada') !== (base.tarea_estado === 'completada')) return false;
+  return camposDistintos(entidad, base, cfg).every(({ campo }) => CAMPOS_AUTOMATICOS_TAREA.includes(campo));
+}
+
 let contadorAvisos = 0;
 function crearAviso(ahora, cfg, entidad, tipo, mensaje, camposDescartados = []) {
   contadorAvisos += 1;
@@ -167,7 +181,8 @@ function crearAviso(ahora, cfg, entidad, tipo, mensaje, camposDescartados = []) 
  * la última copia sincronizada (el ancestro común). Reglas:
  * - En ambos lados: si solo uno la cambió desde `base`, gana ese; si los dos
  *   la cambiaron (conflicto), gana el sello más nuevo (empate: el remoto) y se
- *   genera un aviso con los campos descartados.
+ *   genera un aviso con los campos descartados. Excepción: si en un lado solo
+ *   la movió el agendado, gana el otro, sin aviso.
  * - Solo de un lado: se conserva, salvo que el otro lado tenga un tombstone
  *   más nuevo que la última edición (fue eliminada allá).
  * Devuelve `{ datos, avisos }`, con `datos` en la forma del archivo de Drive.
@@ -202,6 +217,8 @@ export function mezclar(local, remoto, base, ahora) {
           salida.push(l);
         } else if (cambioRemoto && !cambioLocal) {
           salida.push(r);
+        } else if (soloCambioAutomatico(l, b, cfg) !== soloCambioAutomatico(r, b, cfg)) {
+          salida.push(soloCambioAutomatico(l, b, cfg) ? r : l);
         } else {
           const gananLocal = sello(l, cfg) > sello(r, cfg);
           const ganadora = gananLocal ? l : r;

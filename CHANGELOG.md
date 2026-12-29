@@ -2,6 +2,19 @@
 
 Formato de versión: `vMayor.Menor.Parche` (semver).
 
+## [v0.111.1] - 2026-12-29
+
+### Corregido
+
+- **Copias duplicadas:** reabrir una tarea borra su copia aunque el agendado le haya corrido la hora (antes, pasados 10 segundos, quedaban las dos); cumplirla dos veces o en dos dispositivos sin sincronizar deja una sola copia y un solo cumplimiento.
+- **Una tarea cumplida volvía a aparecer pendiente** si otro dispositivo con datos viejos solo le había corrido la hora: un cambio automático ya no le gana a uno del usuario (`sincronizacion.js`).
+- **«Cada N meses» hecha a fin de mes** (del 29 al 31) se pasaba al mes siguiente; ahora cae el último día del mes corto.
+- **Día fijo hecho antes de su día** volvía a aparecer para ese mismo día; ahora pasa al siguiente.
+- Una repetición ya no se adelanta antes del día que le toca por ser urgente o porque se adelantó su tarea previa.
+- **«Día obligatorio» con su día lleno** quedaba en otra fecha; ahora las de menos prioridad le hacen lugar.
+- La copia conserva el horario preferido, la persona y a quién está delegada.
+- **Tareas que no entran en la agenda:** el aviso decía «antes de la fecha límite» aunque no tuvieran límite; ahora explica el motivo (duración, horas disponibles, días hábiles o Calendar lleno) y qué cambiar.
+
 ## [v0.111.0] - 2026-11-15
 
 ### Agregado
