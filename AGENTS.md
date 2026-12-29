@@ -19,6 +19,7 @@ Convenciones para quien (humano o agente de IA) trabaje en este repositorio.
 - `assets/css/` — estilos.
 - `assets/js/` — motor de la app: estado, persistencia, modelos de datos, utilidades, router.
 - `views/` — un archivo por vista/pantalla (lógica de UI y eventos de esa vista).
+- `historico/` — lo ya hecho y las versiones viejas. **No leer salvo que se pida**; si hace falta algo, buscar por código o versión.
 - `datos/` — esquema JSON y datos de ejemplo versionados. Los datos reales del usuario (`categorias.json`, `tareas.json`) nunca se commitean.
 
 ## Cómo agregar cosas
@@ -72,4 +73,4 @@ Convenciones para quien (humano o agente de IA) trabaje en este repositorio.
 ## Antes de dar por terminada una tarea
 
 - Verificar manualmente en el navegador que el flujo afectado funciona (crear/editar/eliminar, filtros, persistencia tras recargar la página).
-- Actualizar `BACKLOG.md` (marcar ítems como hechos) y `CHANGELOG.md` cuando se cierre una entrega.
+- Al cerrar una entrega, pasar lo terminado de `BACKLOG.md` a `historico/BACKLOG-hecho.md` y sumar la versión en `CHANGELOG.md`, que guarda las últimas 10; la más vieja pasa a `historico/CHANGELOG-anterior.md`.

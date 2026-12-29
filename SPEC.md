@@ -68,5 +68,7 @@ Capa de IA conectable (sugerir subtareas, definir metas charlando, reestructurar
 | `DICCIONARIO_DE_DATOS.md` | Campos de cada entidad |
 | `LOGICA_FUNCIONES.md` | Qué hace cada módulo y función |
 | `BACKLOG.md` | Ideas y pendientes, por fase |
-| `CHANGELOG.md` | Historial de versiones |
+| `CHANGELOG.md` | Últimas 10 versiones |
+| `APRENDIZAJES.md` | Qué trabó cada historia y su consumo; leer solo al cerrar |
+| `historico/` | Lo ya hecho y las versiones anteriores |
 | `AGENTS.md` | Convenciones para trabajar en el repositorio |
