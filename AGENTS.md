@@ -19,6 +19,7 @@ Convenciones para quien (humano o agente de IA) trabaje en este repositorio.
 - `assets/css/` — estilos.
 - `assets/js/` — motor de la app: estado, persistencia, modelos de datos, utilidades, router.
 - `views/` — un archivo por vista/pantalla (lógica de UI y eventos de esa vista).
+- `PLAN.md` — olas y funcionalidades en orden, con fecha y consumo. Leerlo para saber qué sigue.
 - `historico/` — lo ya hecho y las versiones viejas. **No leer salvo que se pida**; si hace falta algo, buscar por código o versión.
 - `datos/` — esquema JSON y datos de ejemplo versionados. Los datos reales del usuario (`categorias.json`, `tareas.json`) nunca se commitean.
 

@@ -67,6 +67,7 @@ Capa de IA conectable (sugerir subtareas, definir metas charlando, reestructurar
 | `REGLAS_DE_PRIORIDAD.md` | Cómo se ordenan las tareas |
 | `DICCIONARIO_DE_DATOS.md` | Campos de cada entidad |
 | `LOGICA_FUNCIONES.md` | Qué hace cada módulo y función |
+| `PLAN.md` | Olas y funcionalidades en orden |
 | `BACKLOG.md` | Ideas y pendientes, por fase |
 | `CHANGELOG.md` | Últimas 10 versiones |
 | `APRENDIZAJES.md` | Qué trabó cada historia y su consumo; leer solo al cerrar |
