@@ -9,7 +9,7 @@ let idArchivoCacheado = null;
  * Error de comunicación con Drive con un `codigo` que el resto de la app usa
  * para decidir qué mostrar: `sin-sesion` (no hay token), `sesion-vencida`
  * (Google respondió 401), `sin-conexion` (no hubo red), `no-encontrado`
- * (404) u `otro`.
+ * (404), `drive-lleno` (no queda espacio) u `otro`.
  */
 export class ErrorDrive extends Error {
   constructor(codigo, mensaje) {
@@ -18,7 +18,8 @@ export class ErrorDrive extends Error {
   }
 }
 
-async function pedirDrive(url, opciones = {}) {
+/** Un pedido a la API de Drive con la sesión actual. Si falla lanza `ErrorDrive`. */
+export async function pedirDrive(url, opciones = {}) {
   const accessToken = obtenerTokenAcceso();
   if (!accessToken) throw new ErrorDrive('sin-sesion', 'No hay una sesión de Google activa.');
 
@@ -38,9 +39,34 @@ async function pedirDrive(url, opciones = {}) {
       throw new ErrorDrive('sesion-vencida', 'La sesión de Google venció.');
     }
     if (respuesta.status === 404) throw new ErrorDrive('no-encontrado', 'No se encontró el archivo en Drive.');
+    if (respuesta.status === 403 && (await motivoDelRechazo(respuesta)) === 'storageQuotaExceeded') {
+      throw new ErrorDrive('drive-lleno', 'Tu Google Drive no tiene espacio libre.');
+    }
     throw new ErrorDrive('otro', 'No se pudo comunicar con Google Drive.');
   }
   return respuesta;
+}
+
+async function motivoDelRechazo(respuesta) {
+  try {
+    return (await respuesta.json()).error.errors[0].reason;
+  } catch {
+    return '';
+  }
+}
+
+/** Crea un archivo JSON en Drive con esos metadatos y devuelve los `campos` pedidos. */
+export async function crearArchivoJSON(metadatos, datos, campos) {
+  const limite = 'super_todo_list_boundary';
+  const cuerpo =
+    `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ ...metadatos, mimeType: 'application/json' })}\r\n` +
+    `--${limite}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(datos, null, 2)}\r\n--${limite}--`;
+  const respuesta = await pedirDrive(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=${campos}`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${limite}` },
+    body: cuerpo,
+  });
+  return respuesta.json();
 }
 
 /**
@@ -49,7 +75,8 @@ async function pedirDrive(url, opciones = {}) {
  * cualquier dispositivo). Devuelve `{ id, modifiedTime, createdTime,
  * duplicados }` o `null` si todavía no existe. Si hay más de uno con el mismo
  * nombre (dos dispositivos lo crearon a la vez la primera vez), usa el más
- * antiguo y lo informa en `duplicados` para poder avisar.
+ * antiguo y lo informa en `duplicados` para poder avisar. Las copias automáticas
+ * (`copias-drive.js`) nunca cuentan, aunque alguien les ponga este nombre.
  */
 export async function buscarArchivoRemoto() {
   const campos = 'id,modifiedTime,createdTime';
@@ -66,13 +93,13 @@ export async function buscarArchivoRemoto() {
 
   const params = new URLSearchParams({
     q: `name='${NOMBRE_ARCHIVO}' and trashed=false`,
-    fields: `files(${campos})`,
+    fields: `files(${campos},appProperties)`,
     orderBy: 'createdTime',
     spaces: 'drive',
   });
   const respuesta = await pedirDrive(`https://www.googleapis.com/drive/v3/files?${params}`);
   const datos = await respuesta.json();
-  const archivos = datos.files || [];
+  const archivos = (datos.files || []).filter((a) => !(a.appProperties && a.appProperties.stdl_copia));
   if (archivos.length === 0) return null;
   idArchivoCacheado = archivos[0].id;
   return { ...archivos[0], duplicados: archivos.length - 1 };
@@ -91,7 +118,6 @@ export async function leerArchivoRemoto(id) {
  * dispositivo respecto del de Drive, medido contra esa hora del servidor.
  */
 export async function guardarArchivoRemoto(datos) {
-  const contenido = JSON.stringify(datos, null, 2);
   let resultado;
 
   if (idArchivoCacheado) {
@@ -100,26 +126,12 @@ export async function guardarArchivoRemoto(datos) {
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: contenido,
+        body: JSON.stringify(datos, null, 2),
       }
     );
     resultado = await respuesta.json();
   } else {
-    const limite = 'super_todo_list_boundary';
-    const metadata = JSON.stringify({ name: NOMBRE_ARCHIVO, mimeType: 'application/json' });
-    const cuerpo =
-      `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
-      `--${limite}\r\nContent-Type: application/json\r\n\r\n${contenido}\r\n--${limite}--`;
-
-    const respuesta = await pedirDrive(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': `multipart/related; boundary=${limite}` },
-        body: cuerpo,
-      }
-    );
-    resultado = await respuesta.json();
+    resultado = await crearArchivoJSON({ name: NOMBRE_ARCHIVO }, datos, 'id,modifiedTime');
     idArchivoCacheado = resultado.id;
   }
 

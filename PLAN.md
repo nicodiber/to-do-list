@@ -19,7 +19,7 @@ El consumo está en puntos del límite de 5 h: 100 es una ventana completa. Sale
 | Código | Qué permite | Ola | Prioridad | Talle |
 |---|---|---|---|---|
 | F01 | Que Claude lea las tareas y proponga cambios en una planilla; programada en `puente-claude`, falta probarla | 1 | Debe | S |
-| F02 | Que la app guarde sola una copia en Drive en cada versión nueva (H22) | 1 | Debe | M |
+| F02 | Que la app guarde sola una copia en Drive en cada versión nueva (H22); programada en `develop` (v0.113.0), falta probarla | 1 | Debe | M |
 | F03 | Separar los documentos del proyecto en un repositorio privado (ES14) | 1 | Debe | M |
 | F04 | Detectar repeticiones mal configuradas (H24) | 1 | Debería | S |
 | F05 | Tener duraciones reales en las tareas, corregidas con la planilla | 1 | Debería | S |

@@ -2,6 +2,22 @@
 
 Formato de versión: `vMayor.Menor.Parche` (semver).
 
+## [v0.113.0] - 2027-01-02
+
+La v0.112.0 es la planilla para Claude (rama `puente-claude`), todavía sin unir.
+
+### Agregado
+
+- **Copia automática en Drive** (F02, H22): al abrir una versión nueva, antes de escribir nada, Drive duplica el archivo de datos en la carpeta «STDL copias», con la fecha y la versión en el nombre. Es una sola por versión, aunque la abras en dos dispositivos. A los 7 días de la última se hace otra si hubo cambios. Quedan 10: la más vieja va a la papelera de Drive. Nuevo `assets/js/copias-drive.js`.
+- **Al importar un JSON** se guarda antes una copia de lo actual, incluido lo que todavía no se subió. Si falla, pregunta si seguir.
+- Si no se pudo hacer una copia (por ejemplo, con Drive lleno), queda un aviso en «avisos de sincronización» y la app sigue. Sin conexión o sin sesión no se escribe nada en Drive, y la copia se hace al reconectar.
+
+### Cambiado
+
+- **El recordatorio de exportar** pasa de 30 a 90 días si nunca elegiste un plazo.
+- Con Drive lleno, el error al sincronizar ahora dice el motivo.
+- `privacidad.html` cuenta que también se guardan copias en tu Drive.
+
 ## [v0.111.1] - 2026-12-29
 
 ### Corregido
@@ -92,23 +108,6 @@ Formato de versión: `vMayor.Menor.Parche` (semver).
 ### Corregido
 
 - **Eventos de Semana con el color genérico (gris)** en vez del de su calendario: si la lista de calendarios fallaba un momento (red, token), el fallo se guardaba en la caché y, mientras duraba, STDL leía solo el calendario principal con un gris de relleno —y esos eventos se guardaban así—. Ahora un fallo no se cachea, se usa la última lista de calendarios conocida (con sus colores, recordada en este navegador) y las lecturas hechas con una lista degradada no se guardan, así el próximo dibujo reintenta y recupera los colores reales.
-
-## [v0.107.0] - 2026-10-05
-
-Ajustes visuales, personas por etiqueta y horario preferido por tarea.
-
-### Agregado
-
-- **🕓 Horario preferido por tarea** (`tarea_horario_preferido`: mañana 6–12, tarde 12–18, noche 18–24; campo en el formulario de la tarea): el agendado (`buscarHuecoLibre`, opción `preferido`) busca primero dentro de esa franja y de tus horarios disponibles de cada día; si ese día no hay lugar en la franja, usa el resto del día (no retrasa la tarea a otro día por la preferencia). Cierra el ítem «Horario preferido por tarea o hábito» del backlog.
-- **Personas agrupadas por etiqueta**: un grupo por etiqueta (por nombre) y «Sin etiqueta» al final; dentro de cada grupo se mantiene el orden de último contacto (más tiempo sin contacto primero, fallecidas al final).
-
-### Cambiado
-
-- **Resumen → Vencidas** se muestra abierta por defecto cuando tiene al menos una tarea.
-- **Resumen → Próximos por categoría** ahora sigue el orden de la jerarquía de categorías (`categoria_prioridad`, el mismo de Categorías); antes salía en el orden en que estaban guardadas las categorías raíz.
-- **Título y controles en la misma línea** en Agenda (3/8/15 días), Gantt, Estadísticas, Mejoras y Memento mori, como en Semana.
-- **Menú lateral**: la versión va debajo de «STDL» y también se ve con el menú compactado.
-- **Gantt y Tabla** muestran todas las tareas y se desplazan hacia abajo con la página, no dentro del recuadro (solo conservan scroll propio hacia el costado). Consecuencia: los encabezados de columnas ya no quedan fijos al desplazarse hacia abajo.
 
 ## Versiones anteriores
 

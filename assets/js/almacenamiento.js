@@ -6,6 +6,7 @@
 // `persistirYNotificar()`.
 import { conectar, hayToken, msHastaVencer, tieneScope, invalidarToken, esperarGoogle, conectadoAlgunaVez, alPerderSesion, cerrarSesionGoogle } from './google-auth.js';
 import { buscarArchivoRemoto, leerArchivoRemoto, guardarArchivoRemoto, ErrorDrive } from './google-drive-sync.js';
+import { copiarSiHaceFalta, copiarAntesDeImportar, esFaltaDeConexion, NOMBRE_CARPETA_COPIAS } from './copias-drive.js';
 import * as almacenamientoLocal from './almacenamiento-local.js';
 import { COLECCIONES, FORMATO_ARCHIVO, sellarCambios, mezclar, datosParaArchivo, fotoColecciones, difierenDatos, copiarProfundo } from './sincronizacion.js';
 import { crearPreferencias } from './modelos.js';
@@ -23,6 +24,7 @@ const INTERVALO_VERIFICACION_MS = 5 * 60 * 1000;
 const REINTENTO_ERROR_MS = 60 * 1000;
 const ESPERA_RECONEXION_SILENCIOSA_MS = 60 * 1000;
 const DESFASE_RELOJ_MAX_MS = 2 * 60 * 1000;
+const ID_AVISO_COPIA = 'copia-drive';
 
 export const estado = {
   categorias: [],
@@ -54,6 +56,9 @@ let volverASincronizar = false;
 let temporizadorSubida = null;
 let ultimoIntentoSilencioso = 0;
 let avisoDuplicadosMostrado = false;
+let avisoCopiaMostrado = false;
+// La versión de la app (la informa app.js al arrancar): sin ella no se hacen copias automáticas.
+let versionApp = '';
 // Datos que versiones anteriores guardaban en localStorage (se ofrecen, no se ignoran).
 let datosViejos = null;
 
@@ -642,6 +647,32 @@ export async function sincronizarAhora({ forzar = false } = {}) {
   }
 }
 
+/**
+ * Copia automática en Drive antes de escribir (v0.113.0, `copias-drive.js`). Devuelve si hizo una. Sin conexión o sin
+ * sesión corta la sincronización: no se escribe nada y la copia queda pendiente para cuando vuelva. Cualquier otra
+ * falla deja un aviso (uno por sesión) y la sincronización sigue.
+ */
+async function respaldarAntesDeEscribir(principal) {
+  if (!versionApp) return false;
+  try {
+    const hecha = await copiarSiHaceFalta({ principal, version: versionApp, ahoraMs: Date.now() - sync.desfaseRelojMs });
+    if (hecha && sync.avisos.some((aviso) => aviso.id === ID_AVISO_COPIA)) await descartarAviso(ID_AVISO_COPIA);
+    return hecha;
+  } catch (error) {
+    if (esFaltaDeConexion(error)) throw error;
+    console.warn('No se pudo hacer la copia automática:', error);
+    if (!avisoCopiaMostrado && !sync.avisos.some((aviso) => aviso.id === ID_AVISO_COPIA)) {
+      avisoCopiaMostrado = true;
+      const aviso = avisoInformativo(
+        new Date().toISOString(),
+        `No se pudo guardar la copia automática en la carpeta «${NOMBRE_CARPETA_COPIAS}» de tu Drive: ${error.message} ${error.codigo === 'drive-lleno' ? 'Liberá espacio y se hace sola.' : 'Se vuelve a intentar sola.'} Mientras tanto podés exportar una desde Configuraciones.`
+      );
+      await agregarAvisos([{ ...aviso, id: ID_AVISO_COPIA }]);
+    }
+    return false;
+  }
+}
+
 async function sincronizarUnaVez(forzar) {
   if (!hayToken()) throw new ErrorDrive('sin-sesion', 'No hay una sesión de Google activa.');
   const estadoAntes = sync.estado;
@@ -670,6 +701,11 @@ async function sincronizarUnaVez(forzar) {
       return 'ok';
     }
     remoto = normalizarArchivo(crudo);
+  }
+  if (meta && (await respaldarAntesDeEscribir(meta))) {
+    // Copiar tarda: si en ese rato otro dispositivo guardó algo, se rehace con lo último para no pisarlo.
+    const metaActual = await buscarArchivoRemoto();
+    if (!metaActual || metaActual.modifiedTime !== meta.modifiedTime) return 'reintentar';
   }
   // El usuario cambió algo mientras esperábamos a la red: se rehace con lo último.
   if (versionLocal !== versionInicial) return 'reintentar';
@@ -947,7 +983,8 @@ async function intentarSesionInicial() {
   await sincronizarAhora();
 }
 
-export async function inicializarAlmacenamiento() {
+export async function inicializarAlmacenamiento(version = '') {
+  versionApp = version;
   try {
     localStorage.removeItem(CLAVE_LOCALSTORAGE_ULTIMA_MOD_VIEJA);
   } catch {
@@ -1021,6 +1058,8 @@ const CLAVE_ULTIMA_EXPORTACION = `${PREFIJO_APP}:ultima-exportacion`;
 const CLAVE_RECORDATORIO_COPIA = `${PREFIJO_APP}:recordatorio-copia-dias`;
 const CLAVE_PRIMER_USO = `${PREFIJO_APP}:primer-uso-copia`;
 export const DIAS_RECORDATORIO_COPIA = [0, 7, 14, 30, 90]; // 0 = nunca
+// v0.113.0: 90 (antes 30) para quien nunca eligió un plazo, porque ahora hay copias automáticas en Drive.
+const DIAS_RECORDATORIO_SIN_ELEGIR = 90;
 
 export function ultimaExportacion() {
   try {
@@ -1033,10 +1072,10 @@ export function ultimaExportacion() {
 export function leerDiasRecordatorioCopia() {
   try {
     const guardado = localStorage.getItem(CLAVE_RECORDATORIO_COPIA);
-    const dias = guardado === null ? 30 : Number(guardado);
-    return DIAS_RECORDATORIO_COPIA.includes(dias) ? dias : 30;
+    const dias = guardado === null ? DIAS_RECORDATORIO_SIN_ELEGIR : Number(guardado);
+    return DIAS_RECORDATORIO_COPIA.includes(dias) ? dias : DIAS_RECORDATORIO_SIN_ELEGIR;
   } catch {
-    return 30;
+    return DIAS_RECORDATORIO_SIN_ELEGIR;
   }
 }
 
@@ -1090,6 +1129,23 @@ export function exportarJSON() {
   URL.revokeObjectURL(url);
 }
 
+/** Copia en Drive lo que se va a reemplazar. Devuelve si se puede seguir: si la copia falla, lo decide el usuario. */
+async function respaldarAntesDeImportar() {
+  // En solo lectura no se guarda nada, y sin datos no hay nada que perder.
+  if (sync.soloLectura || !COLECCIONES.some((cfg) => estado[cfg.clave].length > 0)) return true;
+  try {
+    await reconexionSilenciosa({ ignorarEspera: true });
+    await copiarAntesDeImportar({ datos: datosActuales(new Date().toISOString()), version: versionApp, ahoraMs: Date.now() - sync.desfaseRelojMs });
+    return true;
+  } catch (error) {
+    return confirmar(`No se pudo guardar en Drive una copia de tus datos actuales: ${error.message}\n\nSi seguís, se reemplazan sin ese respaldo. Podés cancelar y usar antes «⬇️ Exportar JSON».`, {
+      titulo: '⚠️ Importar sin copia',
+      textoAceptar: 'Importar igual',
+      peligro: true,
+    });
+  }
+}
+
 export async function importarJSON(archivo) {
   const confirmado = await confirmar(
     'Importar reemplaza TODOS tus datos actuales (también en Google Drive) por el contenido del archivo. ¿Querés continuar?'
@@ -1098,6 +1154,7 @@ export async function importarJSON(archivo) {
 
   const texto = await archivo.text();
   const normalizados = normalizarDatosCrudos(JSON.parse(texto));
+  if (!(await respaldarAntesDeImportar())) return;
   for (const cfg of COLECCIONES) estado[cfg.clave] = normalizados[cfg.clave];
   // v0.108.1: los datos importados no pasaron por el agendado de esta sesión (que ya corrió al conectar, con los
   // datos anteriores). Se completa ya el día de las repeticiones en día fijo y se avisa para reagendar todo.

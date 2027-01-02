@@ -5,7 +5,8 @@ STDL depende de dos servicios externos: **GitHub Pages** (sirve la app) y **Goog
 ## Regla de oro: tener siempre una copia reciente
 
 - **Configuraciones → Copia de seguridad → «⬇️ Exportar JSON»** descarga todos tus datos en un archivo (`super-todo-list-AAAA-MM-DD.json`). Funciona **sin conexión y sin sesión de Google**: exporta lo que la app tiene cargado en memoria (si abriste la app y ves tus tareas, se puede exportar).
-- Desde la v0.105.0 la app **te recuerda exportar**: si pasaron más de N días desde la última exportación en este dispositivo (por defecto 30), una ventana te avisa y te deja exportar en un clic. En la misma sección de Configuraciones elegís cada cuántos días (o «nunca»).
+- Desde la v0.105.0 la app **te recuerda exportar**: si pasaron más de N días desde la última exportación en este dispositivo (por defecto 90; 30 antes de la v0.113.0), una ventana te avisa y te deja exportar en un clic. En la misma sección de Configuraciones elegís cada cuántos días (o «nunca»).
+- Desde la v0.113.0 la app **guarda sola copias en tu Drive**, en la carpeta «STDL copias»: una por versión y otra cada 7 días si hubo cambios (quedan 10). Para volver a una, descargala de drive.google.com y usá «⬆️ Importar JSON». Si querés conservar una, movela a otra carpeta.
 - Guardá el archivo fuera de Google (disco, otro servicio): si el problema es la cuenta de Google, una copia en el mismo Drive no sirve.
 
 ## Escenario 1: Google Drive o el inicio de sesión de Google no funcionan

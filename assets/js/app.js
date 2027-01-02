@@ -59,7 +59,7 @@ import { obtenerCoordenadasClima, obtenerPronosticoDiario } from './clima.js';
 import { conReorganizacion, iniciarReorganizacion, pasoAgendaHecho, estadoAgenda, suscribirAgenda } from './estado-agenda.js';
 
 // Mantener sincronizada con la última entrada de CHANGELOG.md (ver AGENTS.md).
-const VERSION = 'v0.111.1';
+const VERSION = 'v0.113.0';
 
 const CONTENEDOR = document.getElementById('vista');
 const NAV = document.getElementById('nav-vistas');
@@ -830,7 +830,7 @@ export function establecerTema(eleccion) {
   actualizarSolDeHoy();
 }
 
-inicializarAlmacenamiento().then(() => {
+inicializarAlmacenamiento(VERSION).then(() => {
   actualizarSolDeHoy(); // H11: la ubicación fija del clima recién se conoce con los datos cargados
   return reprogramarSiCorresponde();
 });

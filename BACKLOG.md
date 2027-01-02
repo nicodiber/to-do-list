@@ -64,7 +64,6 @@ Acá va solo lo pendiente. Al terminar una historia, pasarla con `[x]` a [histor
 
 ## ✅ Listo para hacer
 
-- [ ] **H22** Como usuario quiero que la app guarde sola una copia de mis datos en Drive cada vez que cambia de versión, para tener un respaldo antes de cada actualización. *Propuesta M5, aceptada (P40-D).*
 - [ ] **H23** Como usuario quiero ver un aviso corto de «qué cambió» al abrir una versión nueva, para saber qué probar. *Propuesta M6, aceptada (P40-D).*
 - [ ] **H24** Como usuario quiero una revisión de mis tareas que se repiten con su próximo día, para detectar repeticiones mal configuradas. *Propuesta M7, aceptada (P40-D).*
 - [ ] **H21** Como usuario quiero que al conectarme con otra cuenta de Google se carguen solo los datos de esa cuenta, para no mezclar cuentas. *Decisión P32-C (v0.108.1): hoy los datos de este navegador se copiarían al Drive de la cuenta nueva.*
@@ -85,6 +84,7 @@ Acá va solo lo pendiente. Al terminar una historia, pasarla con `[x]` a [histor
 
 ### Previos a v1.0.0
 
+- [ ] **H22** Como usuario quiero que la app guarde sola una copia de mis datos en Drive cada vez que cambia de versión, para tener un respaldo antes de cada actualización. *Propuesta M5, aceptada (P40-D).* *Programada en la v0.113.0 (F02): falta que el usuario la pruebe.*
 - [ ] **Confirmar el asistente de IA (etapa 1, v0.106.0)**: implementado (chat por texto/voz con la clave del propio usuario, propuestas confirmadas una por una con cambios resaltados y ajuste manual). Hasta que el usuario lo pruebe con su clave real y confirme que funciona bien, **no se limpian** «Carga con lenguaje natural», «Mejorar la experiencia de IA» ni «Hacer medibles las metas» (esta última podría ser la etapa 2: ayudar a definir metas medibles y armar la hoja de ruta con tareas).
 
 ## ✔️ Hecho

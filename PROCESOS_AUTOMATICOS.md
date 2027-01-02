@@ -233,7 +233,7 @@ Ningún proceso de esta sección (5, 19–31, 34 y 35) asigna o mueve horarios s
 
 ## 39. Recordatorio de copia de seguridad
 
-- **Condición** (v0.105.0): hay tareas cargadas, el recordatorio no está en «nunca» y pasaron al menos N días (30 por defecto) desde la última exportación en este dispositivo; si nunca se exportó, desde la primera vez que se abrió la app con datos.
+- **Condición** (v0.105.0): hay tareas cargadas, el recordatorio no está en «nunca» y pasaron al menos N días (90 por defecto, 30 hasta la v0.111.1) desde la última exportación en este dispositivo; si nunca se exportó, desde la primera vez que se abrió la app con datos.
 - **Proceso**: el revisor de avisos (`avisos-sync.js`) muestra una vez por sesión una ventana «💾 Copia de seguridad» con «⬇️ Exportar ahora» o «Más tarde». Exportar registra la fecha y el recordatorio se apaga hasta que pasen otros N días.
 - **Resultado**: siempre hay una copia propia reciente fuera de Drive (ver `PLAN_B.md`).
 
@@ -254,3 +254,9 @@ Ningún proceso de esta sección (5, 19–31, 34 y 35) asigna o mueve horarios s
 - **Condición** (v0.107.2): hay una tarea activa que repite en día fijo («el día N de cada mes» o «todos los lunes…») sin fecha límite y sin `tarea_mantenimiento_objetivo` — típicamente la tarea original, recién creada o recién pasada a repetición, que todavía no se cumplió nunca. También al editar la regla del día fijo (o sus días hábiles), que borra el objetivo anterior.
 - **Proceso**: `anclarRepeticionesDiaFijo` (`assets/js/tareas-logica.js`), al empezar cada agendado (`asignarTareasSinFecha`, `reprogramarVencidas`, `reubicarTareasSolapadas`, `adelantarTareasSiHayHuecoMejor`), calcula el primer día que le toca desde hoy o su habilitación (inclusive), pasando al próximo día hábil si hace falta, y lo guarda como objetivo; con «día obligatorio» también como límite. Si la fecha sugerida cae otro día y no está fijada con 📌, la deja en ese día sin hora.
 - **Resultado**: el agendado la ubica ese día (o el siguiente posible si ese día no hay hueco), igual que a las copias que nacen al cumplirla. Antes la primera aparición podía quedar en cualquier hueco libre.
+
+## 43. Copia automática en Drive
+
+- **Condición** (v0.113.0): la app sincroniza con Drive y no hay una copia hecha con esta versión, o pasaron 7 días desde la última y el archivo de datos cambió. También al importar un JSON. Nunca en solo lectura.
+- **Proceso**: antes de escribir, `copiarSiHaceFalta` (`assets/js/copias-drive.js`) pide a Drive que duplique el archivo de datos en «STDL copias». Después descarta las repetidas de una misma versión y las que pasan de 10 (a la papelera). Si falla, deja un aviso y reintenta a la media hora; sin conexión o sin sesión, no se escribe nada hasta reconectar.
+- **Resultado**: hay un respaldo anterior a cada actualización. El archivo de datos nunca se mueve ni se borra.
